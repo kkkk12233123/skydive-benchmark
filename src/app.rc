@@ -1,1 +1,4 @@
-101 RCDATA "src\\report.html"
+#include "resources.h"
+
+IDI_PULSE_LAB ICON "src\\pulselab.ico"
+IDR_REPORT_HTML RCDATA "src\\report.html"

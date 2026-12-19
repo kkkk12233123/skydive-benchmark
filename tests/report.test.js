@@ -62,7 +62,21 @@ test("paired comparisons require matching task, dimensions, levels and cadence",
 });
 test("all report pages render from embedded data with no external scripts",()=>{
   assert.equal(scripts.length,2);
-  assert.doesNotMatch(html,/<script\s+src=|<link\s/i);
+  assert.doesNotMatch(html,/<script\s+src=/i);
+  const links = html.match(/<link\b[^>]*>/gi);
+  assert.equal(links?.length, 1);
+  const favicon = links[0].match(/^<link rel="icon" type="image\/png" sizes="32x32" href="data:image\/png;base64,([A-Za-z0-9+/=]+)">$/);
+  assert.ok(favicon);
+  assert.match(html, /img-src data:;/);
+
+  const icon = fs.readFileSync("src/pulselab.ico");
+  const entryCount = icon.readUInt16LE(4);
+  const entries = Array.from({length: entryCount}, (_, i) => 6 + 16 * i);
+  const size32 = entries.find(offset => icon[offset] === 32 && icon[offset + 1] === 32);
+  assert.ok(size32);
+  const size = icon.readUInt32LE(size32 + 8);
+  const offset = icon.readUInt32LE(size32 + 12);
+  assert.deepEqual(Buffer.from(favicon[1], "base64"), icon.subarray(offset, offset + size));
   const elements={};
   function get(id) {
     if(!elements[id]) elements[id]={

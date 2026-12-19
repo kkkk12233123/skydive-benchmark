@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "resources.h"
 #include <memory>
 
 namespace lab {
@@ -312,7 +313,9 @@ struct Application {
             return app ? app->message(msg,wparam,lparam) : DefWindowProcW(window,msg,wparam,lparam);
         };
         wc.lpszClassName=L"PulseLabWindow";
-        wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
+        wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_PULSE_LAB));
+        wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(IDI_PULSE_LAB),IMAGE_ICON,
+                          GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED));
         if(!RegisterClassExW(&wc)) throw std::runtime_error("RegisterClassEx");
         RECT area;SystemParametersInfoW(SPI_GETWORKAREA,0,&area,0);
         int aw=area.right-area.left, ah=area.bottom-area.top;

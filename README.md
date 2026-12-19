@@ -2,6 +2,8 @@
 
 A Windows x64 desktop benchmark for comparing a human and OpenAI Skydive on the same display. The interface and the generated local report are in Japanese. This is an independent project. No account, network connection, API key or external library is required to run the benchmark. Using Skydive itself requires a separate ChatGPT session.
 
+Read the [December 2026 Skydive benchmark results](RESULTS.md) for measured reaction times, digit-reading accuracy, and shooter performance.
+
 ## Run
 
 1. Start `PulseLab.exe` in a writable folder. Use a single monitor, a fixed refresh rate and the same window size throughout a comparison. Close overlays and recording software.

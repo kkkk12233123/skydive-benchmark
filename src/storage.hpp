@@ -1,5 +1,6 @@
 #pragma once
 #include "display.hpp"
+#include "resources.h"
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -46,7 +47,7 @@ inline std::ofstream output(const fs::path& p) {
 }
 inline fs::path root() {return folder()/L"Results";}
 inline U resource() {
-    HRSRC r=FindResourceW(nullptr,MAKEINTRESOURCEW(101),RT_RCDATA);
+    HRSRC r=FindResourceW(nullptr,MAKEINTRESOURCEW(IDR_REPORT_HTML),RT_RCDATA);
     if(!r) throw std::runtime_error("report resource");
     auto data=LockResource(LoadResource(nullptr,r));
     if(!data) throw std::runtime_error("report data");
