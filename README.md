@@ -1,6 +1,6 @@
 # Pulse Lab
 
-A Windows x64 desktop benchmark for comparing a human and OpenAI Skydive on the same display. The interface and the generated local report are in Japanese. This is an independent project. No account, network connection, API key or external library is required to run the benchmark. Using Skydive itself requires a separate ChatGPT session.
+A Windows x64 desktop benchmark for comparing people, OpenAI Skydive and other computer-use agents on the same display. The interface and the generated local report are in Japanese. This is an independent project. No account, network connection, API key or external library is required to run the benchmark. Each agent runs separately.
 
 Read the [December 2026 Skydive benchmark results](RESULTS.md) for measured reaction times, digit-reading accuracy, and shooter performance.
 
@@ -9,8 +9,14 @@ Read the [December 2026 Skydive benchmark results](RESULTS.md) for measured reac
 1. Start `PulseLab.exe` in a writable folder. Use a single monitor, a fixed refresh rate and the same window size throughout a comparison. Close overlays and recording software.
 2. Select a task on the left and a participant on the right. Use a different numeric ID for each person. Try the first preset (practice), then the third or fourth preset (standard or precision). Rapid visual changes occur in the digit tasks.
 3. Start a human run with the green button. Press Esc to pause. Pause before closing to save partial data. A focus change interrupts the current trial. A change to display geometry requires a new session.
-4. Select Skydive. Match the model and action speed fields to the actual settings in ChatGPT. These fields only label the run. Copy the task-specific prompt with the button left of Start, give it to Skydive, and let it start and finish unaided. Do not let it read source code, saved answers or logs. Use the same language, participant instructions and scoring rules across repeats.
-5. Open the comparison report from the top right. Select a run and a compatible reference. If the browser shows an older report, refresh it. For a serious comparison, alternate run order and repeat on different days.
+4. Select Skydive and match both speed labels to the settings in ChatGPT. For another agent, choose the third participant button and enter a consistent name, such as Claude. These labels only identify the run. Copy the task-specific prompt with the button left of Start, give it to the agent, and let it start and finish unaided. Do not let it read source code, saved answers or logs.
+5. Open the report from the top right. Refresh the browser if an older copy is open. For a serious comparison, keep instructions consistent, alternate run order and repeat on different days.
+
+## Compare results
+
+- Select any run in A. B lists every other run, with matching tasks first. Use the arrows to swap the pair or choose the first option in B to view A alone. Different trial counts are flagged. Incompatible tasks or setups get separate charts.
+- The line chart shows response times or success by condition. Move the pointer or use the arrow keys on the chart to inspect a value. Switch to cumulative success to see how accuracy changed during a run.
+- The nine-task heatmap shows the selected runs and each participant's latest results on other tasks. Choose the local human average or an agent's earlier runs as the reference. Blue indicates better performance and red indicates worse performance. Unscored cells show why a comparison is unavailable. No external scores are bundled.
 
 **Safety.** First-person mode confines the pointer to the application during testing. Esc or losing focus releases it. It needs relative mouse movement. A run with no detected movement cannot establish aiming ability.
 
@@ -30,7 +36,7 @@ Start with a short run to check controls. The low-rate digit sweep concentrates 
 
 - `Results/Report.html` is a self-contained report regenerated after a run or with `PulseLab.exe --report`.
 - Each run has `session.json`, `trials.csv`, `frames.csv` and `events.csv`. Keep the whole folder for auditing. Import sequence and response columns as text to preserve leading zeros.
-- Files include a local timestamp, numeric participant ID, graphics adapter, task inputs, positions and timing. They contain no screenshots, audio or global keystroke logs. The report embeds the sessions. Treat it as private.
+- Files include a local timestamp, numeric participant ID, agent label, graphics adapter, task inputs, positions and timing. They contain no screenshots, audio or global keystroke logs. The report embeds the sessions. Treat it as private.
 - `PulseLab.exe --diagnose` runs a brief display check and writes a separate diagnostic CSV. It does not test a participant.
 
 ## Build and test

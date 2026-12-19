@@ -5,6 +5,9 @@
 using namespace lab;
 constexpr double dt=1000./60;
 void checkProtocol() {
+    assert(customProvider(L"   Claude　")==L"Claude");
+    for(auto name:{L"",L" 　",L"Human",L"人間",L"sKyDiVe",L"AI\nname",L"0123456789012345678901234"})
+        assert(customProvider(name).empty());
     for(int i=0;i<ModeCount;++i) {
         for(int profile=0; profile<4;++profile) {
             Config c;c.mode=(Mode)i;c.profile=profile;
@@ -155,6 +158,8 @@ int main() {
     for(int i=0;i<ModeCount;++i) {
         for(bool agent:{false,true}) {
             Config c;c.mode=(Mode)i;c.agent=agent;c.profile=c.mode==Simple?2:1;
+            if(agent && c.mode==Wave) c.provider=L"テスト AI";
+            assert(c.skydive()==(agent && c.mode!=Wave));
             auto run=simulate(c);
             save(run,display,dir,"test-"+U(keys[i])+(agent?"-a":"-h"));
         }

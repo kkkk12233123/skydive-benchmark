@@ -3,6 +3,31 @@
 #include <memory>
 
 namespace lab {
+INT_PTR CALLBACK providerDialog(HWND dialog, UINT msg, WPARAM wp, LPARAM lp) {
+    if(msg==WM_INITDIALOG) {
+        SetWindowLongPtrW(dialog,DWLP_USER,lp);
+        auto edit=GetDlgItem(dialog,IDC_PROVIDER);
+        Edit_LimitText(edit,maxProviderLength);
+        SetWindowTextW(edit,reinterpret_cast<W*>(lp)->c_str());
+        Edit_SetSel(edit,0,-1);
+        return TRUE;
+    }
+    if(msg!=WM_COMMAND) return FALSE;
+    if(LOWORD(wp)==IDCANCEL) {EndDialog(dialog,IDCANCEL);return TRUE;}
+    if(LOWORD(wp)!=IDOK) return FALSE;
+    wchar_t text[maxProviderLength+1]{};
+    GetDlgItemTextW(dialog,IDC_PROVIDER,text,maxProviderLength+1);
+    auto provider=customProvider(text);
+    if(provider.empty()) {
+        SetDlgItemTextW(dialog,IDC_VALIDATION,L"「人間」「Human」「Skydive」以外の AI 名を入力してください。");
+        SetFocus(GetDlgItem(dialog,IDC_PROVIDER));
+        return TRUE;
+    }
+    *reinterpret_cast<W*>(GetWindowLongPtrW(dialog,DWLP_USER))=provider;
+    EndDialog(dialog,IDOK);
+    return TRUE;
+}
+
 struct Application {
     HWND hwnd=nullptr;
     Display display;
@@ -10,6 +35,7 @@ struct Application {
     UI ui{display};
     std::unique_ptr<Run> run;
     U id;
+    W lastCustomProvider;
     bool dirty=true, clipped=false, resizePending=false, diagnostic=false;
     int w=0,h=0;
     std::vector<Frame> samples;
@@ -99,7 +125,17 @@ struct Application {
         if(button>=Range && button<Range+5) c.range=button-Range;
         switch(button) {
             case Human: c.agent=false;break;
-            case Agent: c.agent=true; ui.notice=L"モデル速度と操作速度は Skydive の設定に合わせて記録してください。";break;
+            case Agent:
+                c.agent=true;c.provider=L"Skydive";
+                ui.notice=L"モデル速度と操作速度は Skydive の設定に合わせて記録してください。";break;
+            case OtherAgent:
+            case EditAgent: {
+                auto result=DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_PROVIDER),
+                                            hwnd,providerDialog,reinterpret_cast<LPARAM>(&lastCustomProvider));
+                if(result==IDOK) {c.agent=true;c.provider=lastCustomProvider;}
+                if(result==-1) ui.notice=L"AI 名の設定画面を開けませんでした。";
+                break;
+            }
             case SubjectDown:c.subject=std::max(1,c.subject-1);break;
             case SubjectUp:c.subject=std::min(99,c.subject+1);break;
             case Model:c.model=1-c.model;break;
@@ -107,7 +143,7 @@ struct Application {
             case RateDown:c.rate=std::max(1,c.rate-((GetKeyState(VK_SHIFT)&0x8000)?10:1));break;
             case RateUp:c.rate=std::min(600,c.rate+((GetKeyState(VK_SHIFT)&0x8000)?10:1));break;
             case Copy:
-                ui.notice=copy(ui.instruction()) ? L"指示をコピーしました。対象を Skydive に合わせてから、Skydive に貼り付けてください。":L"コピーできませんでした。再試行してください。";
+                ui.notice=copy(ui.instruction()) ? L"指示をコピーしました。測定対象を確認して、操作を任せる AI に貼り付けてください。":L"コピーできませんでした。再試行してください。";
                 break;
             case Guide:ui.guide=true;ui.focus=0;break;
             case History:
@@ -323,7 +359,7 @@ struct Application {
         RECT box{0,0,(LONG)std::round(1200*s),(LONG)std::round(760*s)};
         AdjustWindowRectExForDpi(&box,WS_OVERLAPPEDWINDOW,FALSE,0,GetDpiForSystem());
         int width=box.right-box.left,height=box.bottom-box.top;
-        hwnd=CreateWindowExW(0,wc.lpszClassName,L"Pulse Lab  |  Skydive Benchmark",WS_OVERLAPPEDWINDOW,
+        hwnd=CreateWindowExW(0,wc.lpszClassName,L"Pulse Lab  |  反応・認識テスト",WS_OVERLAPPEDWINDOW,
                area.left+(aw-width)/2,area.top+(ah-height)/2,width,height,nullptr,nullptr,instance,this);
         if(!hwnd) throw std::runtime_error("CreateWindowEx");
         display.init(hwnd);

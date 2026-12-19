@@ -1,4 +1,18 @@
+#pragma code_page(65001)
+#include <winres.h>
 #include "resources.h"
 
 IDI_PULSE_LAB ICON "src\\pulselab.ico"
 IDR_REPORT_HTML RCDATA "src\\report.html"
+
+IDD_PROVIDER DIALOGEX 0, 0, 274, 114
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "測定対象の AI を設定"
+FONT 10, "Yu Gothic UI"
+BEGIN
+    LTEXT "AI 名（24 文字まで、例　Claude）", -1, 12, 10, 250, 12
+    EDITTEXT IDC_PROVIDER, 12, 26, 250, 18, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT "同じ名前で記録すると、過去の成績と比較できます。", IDC_VALIDATION, 12, 51, 250, 26
+    DEFPUSHBUTTON "設定", IDOK, 127, 83, 64, 20
+    PUSHBUTTON "キャンセル", IDCANCEL, 197, 83, 65, 20
+END

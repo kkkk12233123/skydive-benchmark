@@ -2,7 +2,7 @@
 #include "storage.hpp"
 
 namespace lab {
-enum Control { Guide=1, History, Human, Agent, SubjectDown, SubjectUp, Model, Operation, RateDown, RateUp,
+enum Control { Guide=1, History, Human, Agent, OtherAgent, EditAgent, SubjectDown, SubjectUp, Model, Operation, RateDown, RateUp,
                Copy, Start, Back, Repeat, Resume, Stop, Results, Files, Skip, Erase, Enter, RetrySave,
                Test=100, Profile=200, Range=300, Key=400 };
 struct Button {int id;Rect area;};
@@ -39,11 +39,11 @@ struct UI {
         for(int i=1;i<6;++i) g.line(xy[i-1][0],xy[i-1][1],xy[i][0],xy[i][1],bg,3);
         g.label(L"Pulse Lab",rect(99,20,145,49),30,ink,true);
         g.line(255,33,255,61,edge,2);
-        g.label(L"Skydive 反応・認識テスト",rect(276,24,400,45),18,dim);
+        g.label(L"反応・認識テスト",rect(276,24,400,45),18,dim);
     }
     W identity() const {
-        W s=(c.agent ? L"Skydive  " : L"人間  ")+num(c.subject);
-        if(c.agent) {
+        W s=(c.agent ? c.provider : L"人間")+L"  "+num(c.subject);
+        if(c.skydive()) {
             s+=c.model ? L"    最速" : L"    デフォルト";
             s+=std::array<W,3>{L"  /  ゆっくり",L"  /  バランス",L"  /  高速"}[c.operation];
         }
@@ -108,17 +108,21 @@ struct UI {
         g.line(384,283,1128,283,edge);
         auto row=[&](float y,const W& label) { g.label(label,rect(384,y,143,42),17,dim,true); };
         row(304,L"測定対象");
-        button(Human,rect(532,304,144,42),L"人間",!c.agent);
-        button(Agent,rect(684,304,144,42),L"Skydive",c.agent);
-        g.label(L"対象 ID",rect(854,304,81,42),16,dim);
-        button(SubjectDown,rect(939,304,43,42),L"−");
-        g.label(num(c.subject),rect(984,304,98,42),18,ink,true,1);
+        button(Human,rect(532,304,92,42),L"人間",!c.agent);
+        button(Agent,rect(632,304,115,42),L"Skydive",c.skydive());
+        button(OtherAgent,rect(755,304,128,42),L"その他の AI",c.agent && !c.skydive());
+        g.label(L"対象 ID",rect(911,304,70,42),16,dim);
+        button(SubjectDown,rect(981,304,43,42),L"−");
+        g.label(num(c.subject),rect(1026,304,57,42),18,ink,true,1);
         button(SubjectUp,rect(1085,304,43,42),L"＋");
-        row(360,c.agent ? L"速度の記録" : L"比較条件");
-        if(c.agent) {
+        row(360,c.skydive() ? L"速度の記録" : c.agent ? L"AI 名" : L"比較条件");
+        if(c.skydive()) {
             button(Model,rect(532,360,290,42),c.model ? L"モデル    最速  ▸" : L"モデル    デフォルト  ▸");
             button(Operation,rect(830,360,298,42),W(L"操作    ")+std::array<W,3>{L"ゆっくり",L"バランス",L"高速"}[c.operation]+L"  ▸");
-        } else g.label(L"同じ画面サイズ・同じ機器で Skydive と比較できます。",rect(532,360,596,42),17,ink);
+        } else if(c.agent) {
+            g.label(c.provider,rect(534,360,455,42),17,ink,true);
+            button(EditAgent,rect(997,360,131,42),L"名前を変更");
+        } else g.label(L"人が変わるときは対象 ID を変更してください。",rect(532,360,596,42),17,ink);
         row(416,L"試行数");
         for(int i=0;i<4;++i) button(Profile+i,rect(532.f+151*i,416,143,42),profiles[i],i==c.profile);
         if(digits(c.mode)) {
@@ -158,7 +162,7 @@ struct UI {
         if(warmups(c)) trialText+=L"    ＋    練習 "+num(warmups(c))+L" 回";
         if(digits(c.mode)) trialText+=L"    /    速度ごとに "+num(repetitions(c))+L" 回";
         g.label(trialText,rect(384,584,735,37),17,ink,true);
-        button(Copy,rect(384,634,338,55),L"Skydive 用の指示をコピー",false,false,18);
+        button(Copy,rect(384,634,338,55),L"AI 用の指示をコピー",false,false,18);
         button(Start,rect(734,634,394,55),L"測定開始    →",false,true,19);
         g.label(notice.empty() ? L"Esc で中断     /     Tab で移動     /     Enter で決定" : notice,rect(40,721,965,31),15,notice.empty()?dim:gold);
         g.label(L"WINDOWS   /   LOCAL",rect(943,721,215,31),14,dim,true,2,false,true);
@@ -168,13 +172,13 @@ struct UI {
         brand();
         button(Back,rect(974,24,186,44),L"戻る");
         g.line(40,89,1160,89,edge);
-        g.label(L"同じ条件で、人間と Skydive を比べる",rect(66,105,1080,70),30,ink,true);
-        const W titles[]={L"画面を整える",L"まず人間で実施",L"Skydive で実施",L"結果を読む",L"安全と保存"};
+        g.label(L"同じ条件で、人間と AI を比べる",rect(66,105,1080,70),30,ink,true);
+        const W titles[]={L"画面を整える",L"まず人間で実施",L"AI で実施",L"結果を読む",L"安全と保存"};
         const W body[]={
             L"同じモニターで、固定のリフレッシュレートを使い、測定中は画面サイズを変えません。通知・録画は止め、他の窓やオーバーレイを測定領域から外します。",
             L"「練習」で操作を確認後、「標準」以上で測ります。人が変わるときは対象 ID を変更。反応時間は合図から入力をアプリが受け取るまでの推定時間です。",
-            L"同じ課題で対象を Skydive に変更。アプリ側のモデル速度と操作速度に記録を合わせ、指示をコピーして Skydive に渡します。開始から終了まで人は操作しません。",
-            L"「結果を比較」で、同条件の人間と AI の記録を選択。数字の成績が示すのはこの課題で読めた速さです。録画・処理の内部 fps や市販ゲームの勝率は推定しません。",
+            L"Skydive はモデルと操作の速度を合わせます。「その他の AI」では名前を入力。指示をコピーして AI に渡し、開始から終了まで人は操作しません。",
+            L"「結果を比較」で A と B を選び、グラフと科目別マップを確認します。条件が異なる比較は参考値です。内部 fps や市販ゲームの勝率は推定できません。",
             L"高速で数字が変わります。光刺激が気になる場合は避けてください。Esc で中断。結果は EXE 隣の Results に保存します。Skydive の使用には別途通信・利用枠が必要です。"
         };
         for(int i=0;i<5;++i) {

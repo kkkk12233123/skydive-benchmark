@@ -53,7 +53,20 @@ struct Config {
     int profile = 1, range = 0, rate = 5, subject = 1;
     bool agent = false;
     int model = 0, operation = 1;
+    std::wstring provider = L"Skydive";
+    bool skydive() const { return agent && provider == L"Skydive"; }
 };
+constexpr int maxProviderLength = 24;
+inline std::wstring customProvider(std::wstring name) {
+    constexpr auto spaces = L" \t\r\n\u3000";
+    auto first = name.find_first_not_of(spaces);
+    if(first == std::wstring::npos) return {};
+    name = name.substr(first, name.find_last_not_of(spaces) - first + 1);
+    if(name.size() > maxProviderLength || name == L"人間" || _wcsicmp(name.c_str(), L"human") == 0 ||
+       _wcsicmp(name.c_str(), L"Skydive") == 0) return {};
+    for(auto ch : name) if(ch < 32 || (ch >= 0x202a && ch <= 0x202e)) return {};
+    return name;
+}
 struct Plan {
     int hold = 0, level = 0, wait = 0, mark = 0, sign = 1;
     bool warm = false, stop = false;
@@ -74,7 +87,7 @@ inline int deadline(Mode m, int level) {
     if(digits(m)) return 7000;
     return m == First ? 3000 : (center(m) ? 2000 : 2500);
 }
-inline std::vector<int> conditions(Config c, double hz) {
+inline std::vector<int> conditions(const Config& c, double hz) {
     std::vector<int> result;
     if(digits(c.mode)) {
         std::vector<int> rates{2,3,4,5,6,8,10,15,20,30,40,60,90,120,144,165,240,360,480};
@@ -90,13 +103,13 @@ inline std::vector<int> conditions(Config c, double hz) {
     else result={ranged(c.mode) ? c.range-1 : 0};
     return result;
 }
-inline int repetitions(Config c) {
+inline int repetitions(const Config& c) {
     if(goNoGo(c.mode)) return std::array{5,10,40,80}[c.profile];
     if(digits(c.mode) || ranged(c.mode)) return std::array{1,4,16,40}[c.profile];
     return std::array{3,8,32,64}[c.profile];
 }
-inline int warmups(Config c) { return !c.profile ? 0 : c.mode == Wave ? 5 : 2; }
-inline int planned(Config c,double hz) { return (int)conditions(c,hz).size()*repetitions(c); }
+inline int warmups(const Config& c) { return !c.profile ? 0 : c.mode == Wave ? 5 : 2; }
+inline int planned(const Config& c,double hz) { return (int)conditions(c,hz).size()*repetitions(c); }
 
 class Generator {
     std::mt19937 rng;
@@ -121,7 +134,7 @@ public:
         }
         return p;
     }
-    std::vector<Plan> make(Config c, double hz) {
+    std::vector<Plan> make(const Config& c, double hz) {
         auto levels = conditions(c,hz);
         if(levels.empty()) return {};
         std::vector<Plan> plans;

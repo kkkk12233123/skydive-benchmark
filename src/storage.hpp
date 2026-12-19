@@ -85,6 +85,7 @@ inline void save(const Run& run, const Display& d,const fs::path& dir, const U& 
     e<<"index,attempt,input_ms,type,value,x_or_dx,y_or_dy,win_message_tick,win_receive_tick\r\n";
     j<<"{\"schema\":"<<version<<",\"id\":"<<quote(id)<<",\"mode\":"<<quote(keys[c.mode])
      <<",\"seed\":"<<run.seed<<",\"profile\":"<<c.profile<<",\"agent\":"<<c.agent<<",\"subject\":"<<c.subject
+     <<",\"provider\":"<<quote(c.agent ? utf8(c.provider) : "human")
      <<",\"model\":"<<c.model<<",\"operation\":"<<c.operation<<",\"range\":"<<c.range<<",\"rate\":"<<c.rate
      <<",\"stopped\":"<<run.stopped<<",\"width\":"<<(run.clientWidth?run.clientWidth:d.width)
      <<",\"height\":"<<(run.clientHeight?run.clientHeight:d.height)<<",\"scale\":"<<(run.pixelScale?run.pixelScale:d.scale)

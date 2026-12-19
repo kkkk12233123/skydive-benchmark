@@ -9,6 +9,28 @@ const all=fs.readdirSync(dir,{withFileTypes:true}).filter(f=>f.isDirectory()).ma
 const context = vm.createContext({});
 vm.runInContext(scripts[0],context);
 const {wilson,medianCI,quantile,groups,threshold,stats,records,comparable}=context;
+const {provider,providerKey,sameParticipant,aligned,plotSeries,mapRecord,mapScore,referenceFor,advantage}=context;
+function render(sessions) {
+  const elements={};
+  function get(id) {
+    if(!elements[id]) elements[id]={
+      options:[],selectedIndex:0,checked:true,hidden:true,style:{},
+      replaceChildren(...opts){this.options=opts;this.selectedIndex=0;},
+      querySelectorAll(){return [];},
+      set value(v){this.selectedIndex=this.options.findIndex(o=>o.value===v);},
+      get value(){return this.options[this.selectedIndex]?.value;}
+    };
+    return elements[id];
+  }
+  get("axis").replaceChildren({value:"auto"},{value:"running"});
+  const pc=vm.createContext({document:{getElementById:get},Option:class{constructor(text,value){this.text=text;this.value=value;}}});
+  vm.runInContext(scripts[0],pc);
+  if(sessions) {
+    pc.sessions=sessions.map(s=>JSON.stringify(s));
+    vm.runInContext(scripts[1].slice(scripts[1].indexOf("const $=")),pc);
+  } else vm.runInContext(scripts[1],pc);
+  return elements;
+}
 test("native exports are complete and preserve trial counts",()=>{
   assert.equal(all.length,18);
   for(const s of all) {
@@ -77,23 +99,136 @@ test("all report pages render from embedded data with no external scripts",()=>{
   const size = icon.readUInt32LE(size32 + 8);
   const offset = icon.readUInt32LE(size32 + 12);
   assert.deepEqual(Buffer.from(favicon[1], "base64"), icon.subarray(offset, offset + size));
-  const elements={};
-  function get(id) {
-    if(!elements[id]) elements[id]={
-      options:[],selectedIndex:0,checked:true,style:{},
-      add(o){this.options.push(o);},
-      replaceChildren(...opts){this.options=opts;this.selectedIndex=0;},
-      get value(){return this.options[this.selectedIndex]?.value;}
-    };
-    return elements[id];
-  }
-  const pc=vm.createContext({document:{getElementById:get},Option:class{constructor(text,value){this.text=text;this.value=value;}}});
-  scripts.forEach(s=>vm.runInContext(s,pc));
+  const elements=render();
   assert.equal(elements.a.options.length,18);
   for(let i=0;i<18;++i) {
     elements.a.selectedIndex=i;elements.a.onchange();
+    assert.equal(elements.b.options.length,18); // 17 unique alternatives plus no comparison.
+    assert.ok(!elements.b.options.some(o=>o.value===elements.a.value));
+    assert.match(elements.charts.innerHTML,/<svg/);
+    assert.equal(elements.mesh.innerHTML.match(/<article/g).length,9);
     assert.match(elements.view.innerHTML,/同条件での比較/);
-    assert.doesNotMatch(elements.view.innerHTML,/NaN|undefined|Infinity|<\/script>/);
+    for(const el of [elements.view,elements.charts,elements.mesh])
+      assert.doesNotMatch(el.innerHTML,/NaN|undefined|Infinity|<\/script>/);
     assert.match(elements.view.innerHTML,/&lt;\/script&gt;/);
   }
+});
+
+const choice=all.find(s=>s.id==="test-choice-a");
+const scored=(id,agent,rt,patch={})=>({...choice,id,agent,provider:agent?"Skydive":"human",
+  trials:[{hold:0,level:0,ok:1,verified:1,rt,shots:0,raw:0,slots:0}],planned:1,...patch});
+
+test("old Skydive sessions, custom AI names and literal HTML are distinct and safe",()=>{
+  const legacy=scored("2",1,450,{provider:undefined});
+  assert.equal(provider(legacy),"Skydive");
+  assert.equal(provider(all.find(s=>s.id==="test-wave-a")),"テスト AI");
+  assert.equal(providerKey({...legacy,provider:"  CLAUDE "}),"ai:claude");
+  assert.ok(!sameParticipant(legacy,{...legacy,operation:2}));
+  assert.ok(!sameParticipant(legacy,{...legacy,provider:"Claude"}));
+  const custom=scored("3",1,400,{provider:"Other </script><img src=x>"});
+  const el=render([custom,legacy,scored("1",0,300)]);
+  assert.ok(el.baseline.options.some(o=>o.value===providerKey(custom)));
+  assert.ok(!el.a.options[0].text.includes("バランス"));
+  assert.doesNotMatch(el.charts.innerHTML+el.view.innerHTML,/<\/script>|<img src=x>/);
+  assert.match(el.view.innerHTML,/Other &lt;\/script&gt;/);
+});
+
+test("B permits different presets, other tasks and unfinished runs, never A",()=>{
+  const human=scored("6",0,315,{profile:2});
+  const ai=scored("5",1,494,{profile:1});
+  const other=scored("4",0,211,{mode:"simple"});
+  const el=render([other,human,ai,{...human},scored("3",1,450,{stopped:1}),scored("2",0,222,{profile:0})]);
+  assert.equal(el.a.options.length,5);
+  assert.deepEqual(el.b.options.map(o=>o.value),["","5","3","2","4"]);
+  assert.equal(el.b.value,ai.id);
+  assert.ok(aligned(human,ai) && !comparable(human,ai));
+  assert.match(el.status.textContent,/参考比較/);
+  assert.match(el.view.innerHTML,/試行数の異なる参考比較/);
+  assert.equal(el.charts.innerHTML.match(/class="chart"/g).length,1);
+  assert.match(el.mesh.innerHTML,/▼ 56.8% 長い/);
+  el.swap.onclick();
+  assert.equal(el.a.value,"5");
+  assert.equal(el.b.value,"6");
+  assert.ok(el.b.options.every(o=>o.value!=="5"));
+  el.b.value="4";el.b.onchange();
+  assert.match(el.status.textContent,/測定科目/);
+  assert.doesNotMatch(el.view.innerHTML,/時間差 A/);
+  assert.equal(el.charts.innerHTML.match(/class="chart"/g).length,2);
+  el.a.value="6";el.a.onchange();
+  assert.equal(el.b.value,"4");
+  el.a.value="4";el.a.onchange();
+  assert.ok(el.b.options.every(o=>o.value!=="4"));
+  el.b.value="";el.b.onchange();
+  assert.ok(el.swap.disabled);
+});
+
+test("empty, single, strict fallback and missing condition displays",()=>{
+  assert.match(render([]).intro.innerHTML,/まだ記録がありません/);
+  const solo=scored("2",1,500);
+  solo.trials[0].verified=0;
+  const el=render([solo]);
+  assert.equal(el.b.options.length,1);
+  assert.equal(el.b.value,"");
+  assert.match(el.charts.innerHTML,/チェックを外す/);
+  assert.match(el.mesh.innerHTML,/表示時刻なし/);
+  el.strict.checked=false;el.strict.onchange();
+  assert.match(el.charts.innerHTML,/500.0 ms/);
+  assert.match(el.mesh.innerHTML,/基準なし/);
+  assert.doesNotMatch(el.mesh.innerHTML,/ scored /);
+  const multi={...solo,mode:"marked",trials:[{...solo.trials[0],hold:4,verified:1},{...solo.trials[0],hold:6}]};
+  assert.ok(mapScore(multi,true).partial);
+  assert.equal(mapScore(multi,false).partial,false);
+  assert.equal(mapScore({...solo,mode:"fps"},false).reason,"相対入力なし");
+});
+
+test("reaction gaps, cumulative success and ordered conditions retain their semantics",()=>{
+  const s=scored("1",0,240),t=s.trials[0];
+  s.trials=[{...t,warm:1},{...t,stop:1},t,{...t,ok:0},{...t,verified:0},{...t,exclude:"focus"},t];
+  assert.deepEqual(Array.from(plotSeries(s,true).values),[240,null,null,240]);
+  assert.deepEqual(Array.from(plotSeries(s,true,true).values),[1,.5,null,2/3]);
+  assert.deepEqual(Array.from(plotSeries(s,false,true).values),[1,.5,2/3,.75]);
+  const m={...s,mode:"recall",trials:[{...t,hold:2,ok:0},{...t,hold:6},{...t,hold:4,verified:0}]};
+  assert.deepEqual(Array.from(plotSeries(m,true).keys),[6,4,2]);
+  assert.deepEqual(Array.from(plotSeries(m,true).values),[1,null,0]);
+  const el=render([s]);
+  el.axis.value="running";el.axis.onchange();
+  assert.match(el["plot-title"].textContent,/累積成功率/);
+});
+
+test("local human averages weight the latest eligible session of each other person once",()=>{
+  const ai=scored("9",1,450);
+  const people=[scored("8",0,100,{stopped:true}),scored("7",0,120,{width:20}),scored("6",0,300),
+    scored("5",0,200),scored("4",0,400,{subject:2,profile:2}),scored("3",0,200,{profile:0})];
+  const calc=s=>mapScore(s,true);
+  const ref=referenceFor(ai,[ai,...people],"human",calc);
+  assert.equal(ref.n,2);
+  assert.equal(ref.mean,350);
+  assert.equal(ref.mixed,true);
+  assert.equal(referenceFor(people[2],people,"human",calc).mean,400);
+  assert.equal(advantage("choice",300,400),25);
+  assert.equal(advantage("simple",500,400),-25);
+  assert.equal(advantage("wave",.25,.75),-50);
+  assert.equal(advantage("recall",.75,.5),25);
+  assert.equal(advantage("flash",1,0),100);
+  assert.equal(advantage("choice",250,null),null);
+});
+
+test("AI baselines exclude same or later observations and follow the selected provider",()=>{
+  const ai=scored("20261220-101500-000-choice-11",1,450);
+  const history=[scored("20261220-111500-000-choice-11",1,200),ai,{...ai,id:"20261220-101500-000-choice-10"},
+    scored("20261220-091500-000-choice-11",1,520),scored("20261220-081500-000-choice-11",1,400),
+    scored("20261220-071500-000-choice-11",1,300,{provider:"Claude"})];
+  const calc=s=>mapScore(s,true);
+  assert.equal(referenceFor(ai,history,"ai:skydive",calc).mean,460);
+  assert.equal(referenceFor(ai,history,"ai:claude",calc).mean,300);
+  assert.equal(referenceFor(ai,history,"ai:other",calc).mean,null);
+  const el=render(history);
+  el.a.value=ai.id;el.a.onchange();
+  el.baseline.value="ai:skydive";el.baseline.onchange();
+  assert.match(el.mesh.innerHTML,/high1[^>]*>.*?▲ 2.2% 短い/);
+  el.baseline.value="ai:claude";el.baseline.onchange();
+  assert.match(el.mesh.innerHTML,/low3[^>]*>.*?▼ 50.0% 長い/);
+  assert.equal(mapRecord(ai,"choice",history),ai);
+  const other={...ai,mode:"simple"};
+  assert.equal(mapRecord(ai,"simple",[{...other,stopped:1},{...other,operation:0},{...other,provider:"Claude"},other]),other);
 });

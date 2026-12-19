@@ -35,3 +35,16 @@ DXGI timestamps are estimates of frame scheduling. Display scan-out, capture pos
 - Rate intervals are condition-wise Wilson intervals. Quantiles use linear interpolation. The median interval uses binomial order statistics and is omitted for fewer than six successes. Missing or irregular frames can correlate with difficult trials. Check exclusions, especially when coverage falls below 90%, and compare both timing filters. The local reference group uses each human ID's latest matching qualifying simple-reaction session with ≥20 go and ≥5 no-go trials, ≥90% hits and ≤10% false alarms. Apply the same criteria to the agent.
 
 The 80 ms, 80%, 90% and other quality thresholds are project choices. They are not population norms. A shooter score is conditional on this task, input mechanism, target size, speed and time budget.
+
+## Reading the comparison report
+
+The report reads the optional `provider` label from `session.json`. Older agent sessions default to Skydive. A matched pair requires two distinct, completed, non-practice runs with the same task, client dimensions, GPU, rendering mode, condition set and repetition preset. Calibrated refresh rates must agree within 1% of the lower rate. A different repetition preset allows a descriptive comparison with a warning. Other mismatches produce separate charts.
+
+The time plot uses successful go trials in trial order. Misses and samples removed by the timing filter create gaps. Multi-condition plots use equally spaced conditions with nominal rates derived from refresh rate and hold frames. The tables retain the measured rates. Cumulative success divides successes so far by eligible go trials so far.
+
+The heatmap is descriptive. For each column, the selected run supplies its own task, and the latest complete non-practice run supplies each other task for the same participant ID, agent name and, for Skydive, speed labels. Both chart and map follow the timing filter. Missing conditions and unsupported relative input preclude a color score.
+
+- **Human reference.** Average one value per other human ID, using the latest eligible observation per ID. This small local sample is separate from the stricter simple-reaction comparison described above.
+- **Agent reference.** Average all eligible runs of the chosen agent with earlier local start timestamps than the cell's run, across IDs and speed settings. Names are trimmed and matched case-insensitively. A listed name alone supplies no measurements.
+- **Eligibility.** Apply the same task, display and condition checks as for pairs. A preset difference is flagged. Use the arithmetic mean of run values, giving each included run equal weight.
+- **Direction.** For simple and choice reactions, compare the median successful time using `100 × (reference − observed) / reference`. For the other tasks use the success rate difference in percentage points, with exact matches for recall and first-shot hits for shooting. Positive is blue and negative is red. At one decimal place, zero is neutral and magnitudes over 10 and 25 increase color intensity. The shades are visual guides. Check denominators, false alarms and confidence intervals before drawing conclusions.
