@@ -96,6 +96,10 @@ summary{cursor:pointer;font-weight:bold}summary+p{margin-top:14px}.warn{color:va
 .tile h3{display:flex;align-items:baseline;gap:9px;margin:0 2px 10px;flex-wrap:wrap}
 .tile h3 span{font:14px Consolas,monospace;color:var(--dim)}
 .tile h3 small{margin-left:auto;font-weight:400;font-size:13px}
+.study{border-top:1px solid var(--edge);margin-top:10px;padding:9px 2px 0}
+.study div{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;justify-content:space-between;font-size:14px}
+.study a{color:var(--mint);font-size:13px;text-underline-offset:3px}
+.study small{margin-top:4px;line-height:1.55;font-size:13px}
 .cell{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;border-radius:7px;padding:9px 11px;min-height:62px}
 .cell+.cell{margin-top:5px}
 .cell .badge{grid-row:span 2;color:var(--ink);background:#ffffff17;width:21px;height:21px;font-size:13px}
@@ -189,9 +193,10 @@ tr:hover td{background:#1a2838}.bar{display:inline-block;background:#324154;heig
   <small id="map-notes" role="status"></small>
   <details id="map-guide"><summary>基準と色の読み方</summary>
     <p>選択した科目ではその記録を使い、ほかの科目では同じ対象 ID の直近の完了記録を使います。AI 名と、Skydive の場合はモデル速度・操作速度も区別します。練習・中断は採点しません。</p>
-    <p>人間の平均はこの端末で測った人ごとに、条件の合う直近の 1 件を使います。本人の ID は除外します。AI の過去平均には各セルの測定より前の同名 AI の記録を使い、ID や速度設定をまとめます。どちらも記録ごとの値の算術平均です。</p>
-    <p>画面サイズ・描画環境・出題条件が一致し、更新頻度の差が 1% 以内の記録を使います。試行数設定が異なる基準を含むときは「試行数差」と表示します。試行のない条件を含む記録や、相対入力のない一人称射撃は色を付けません。</p>
-    <p>反応は成功時の中央値が基準より何 % 短いか、ほかは成功率が何ポイント高いかで比較します。色は差の大きさが 10、25 を超えるごとに強くなります。矢印は良い方向を上に統一しています。少数の試行でも色が付きます。統計的な有意差や一般人口での順位は示しません。</p>
+    <p>論文・公開データを選ぶと、このマップだけを各研究に近い条件で再集計します。数字は指定した表示時間の前後 5% 以内に限ります。射撃では見送りを除きます。対象者や装置、課題の違いも差に含まれます。推定値、図の読み取り値、類似課題の再集計は各欄に明記しています。</p>
+    <p>この端末の人間の平均は本人を除き、条件の合う直近の 1 件を 1 人ずつ使います。AI の過去平均には各セルの測定より前の同名 AI の記録を使い、ID や速度設定をまとめます。どちらも記録ごとの値の算術平均です。</p>
+    <p>端末内の比較では画面サイズ・描画環境・出題条件が一致し、更新頻度の差が 1% 以内の記録を使います。試行数設定が異なるときは「試行数差」と表示します。必要な条件が欠けた記録や、相対入力のない一人称射撃は色を付けません。</p>
+    <p>反応は成功時の時間（公開値では平均、端末内では中央値）が基準より何 % 短いか、ほかは割合が何ポイント高いかで比較します。差が 10、25 を超えるごとに色が強くなります。矢印は良い方向を上に統一しています。少数の試行でも色が付きます。統計的な有意差や一般人口での順位は示しません。</p>
   </details>
 </section>
 <div id="view"></div>
@@ -341,6 +346,71 @@ function mapRecord(anchor,mode,all) {
   return all.find(s=>s.mode===mode && sameParticipant(s,anchor) && finished(s));
 }
 const reaction=m=>m==="simple" || m==="choice";
+// Independent study anchors. See HUMAN_REFERENCES.md for denominators and derivations.
+const juke={n:54,source:"Juke! 2019",url:"https://web.cs.wpi.edu/~claypool/papers/delay-motion/",
+  kind:"再集計",metric:"初弾命中率",level:1};
+const studies={
+  simple:{mean:230.8,n:1469,metric:"平均反応時間",source:"Woods 2015",url:"https://doi.org/10.3389/fnhum.2015.00131",
+    note:"18〜65 歳。110〜1,000 ms の成功時のみ。遅延補正前。研究には見送りなし。"},
+  choice:{mean:357,n:153,metric:"平均反応時間",source:"Hülür 2019",url:"https://doi.org/10.5334/joc.66",
+    note:"16〜20 歳の左右矢印 2 択。100 ms 以上の正答時のみ。研究には見送りなし。"},
+  flash:{mean:1-Math.exp(-119*(.050-.0119)),n:9,metric:"正答率",ms:50,kind:"モデル推定",
+    source:"Starrfelt 2009",url:"https://doi.org/10.1093/cercor/bhp059",
+    note:"50 ms の 1 桁。対照群の平均パラメータから推定。マスクや推測の扱いが異なります。"},
+  marked:{mean:.961,n:64,metric:"正答率",ms:100,source:"Arnell 2006",url:"https://doi.org/10.3758/BF03195912",
+    note:"毎秒 10 桁。研究は赤い数字を 3 択で回答し、別の検出課題も実施。本測定は緑枠の数字を 10 択で回答。"},
+  recall:{mean:.91,n:10,metric:"再生した桁の割合",ms:200,kind:"図から概算",
+    source:"Goryo 1970",url:"https://www.jstage.jst.go.jp/article/psycholres1954/12/3/12_3_131/_pdf#page=4",
+    note:"毎秒 5 桁。順番を問わず、同じ数字は出た回数まで数えます。詳細欄は完全一致率です。"},
+  static:{mean:.888,n:23,metric:"時間内の命中率",source:"Dahl 2021",url:"https://doi.org/10.3389/fpsyg.2021.676591",
+    note:"860 ms 以内に撃った初弾のみ。男子大学生の低負荷条件。標的の大きさや視線の除外条件が異なります。"},
+  moving:{...juke,mean:1582/2700,note:"250 単位/秒・2.5 秒以内。公開データは軌道が異なる移動標的。画面幅に対する命中半径をそろえて再集計。"},
+  wave:{...juke,mean:1376/2700,note:"制限 1 秒。移動標的と同じ公開試行に時間制限を適用。研究は単発で、味方や見送りはありません。"},
+  fps:{mean:.857,n:7174,metric:"発射時の命中率",level:0,source:"Listman 2021",url:"https://doi.org/10.3389/fnhum.2021.777779",
+    note:"静止・発射した初弾のみ。Aim Lab 利用者の初日。研究は複数標的で全発射を集計。"}
+};
+function recalledDigits(t) {
+  if(t.result==="early" || t.result==="timeout") return 0;
+  let left=t.truth;
+  for(const digit of t.response) left=left.replace(digit,"");
+  return 5-left.length;
+}
+function studyScore(s,strict) {
+  if(!s || !finished(s)) return mapScore(s,strict);
+  const mode=s.mode,ref=studies[mode];
+  let rows=records(s,strict).filter(t=>!t.stop);
+  if(!rows.length) return mapScore(s,strict);
+  if(ref.ms) {
+    rows=rows.filter(t=>{
+      const ms=t.rate>0 ? 1000/t.rate : 1000*t.hold/s.hz;
+      return Math.abs(ms-ref.ms)<=ref.ms*.05;
+    });
+    if(!rows.length) return {reason:ref.ms+" ms の試行なし"};
+  }
+  if(ref.level!==undefined) {
+    rows=rows.filter(t=>t.level===ref.level);
+    if(!rows.length) return {reason:"該当条件なし"};
+  }
+  if(mode==="fps" && !rows.some(t=>t.raw>0)) return {reason:"相対入力なし"};
+  const total=rows.length;
+  if(mode==="fps" || mode==="static") {
+    rows=rows.filter(t=>t.shots>0 && Number.isFinite(t.rt) && t.rt>=0 &&
+      t.result!=="early" && t.result!=="timeout" && (mode!=="static" || t.rt<=860));
+    if(!rows.length) return {reason:"条件内の発射なし"};
+  }
+  const t=stats(rows);
+  if(reaction(mode)) {
+    const times=t.times.filter(ms=>mode==="simple" ? ms>=110 && ms<=1000 : ms>=100);
+    if(!times.length) return {reason:"条件内の正答なし",t};
+    return {value:avg(times),t,note:"平均に使用 "+times.length+" / "+t.n+" 回"};
+  }
+  if(mode==="recall") {
+    if(rows.some(x=>!/^\d{5}$/.test(x.truth) || typeof x.response!=="string")) return {reason:"回答データ不足"};
+    const count=rows.reduce((sum,x)=>sum+recalledDigits(x),0);
+    return {value:count/(5*t.n),t,note:count+" / "+5*t.n+" 桁（"+t.n+" 回）"};
+  }
+  return {value:t.acc,t,note:t.k+" / "+t.n+" 回"+(total>t.n?"（対象外 "+(total-t.n)+" 回）":"")};
+}
 function mapScore(s,strict) {
   if(!s) return {reason:"未測定"};
   if(!finished(s)) return {reason:s.stopped?"中断記録":"練習記録"};
@@ -617,9 +687,16 @@ function baselineOptions(all) {
     if(s.agent && !names.has(key)) names.set(key,provider(s));
   }
   const label=(name,key)=>name+(present.has(key)?"":"（未測定）");
-  const options=[new Option(label("人間の平均（この端末）","human"),"human")];
+  const options=[new Option("人間の平均（論文・公開データ）","published"),
+    new Option(label("人間の平均（この端末）","human"),"human")];
   for(const [key,name] of names) options.push(new Option(label("過去の "+name+" の平均",key),key));
   $("baseline").replaceChildren(...options);
+}
+function studyMarkup(mode,ref) {
+  const value=mode==="recall"?"約 "+fmt(ref.mean*100,0)+"%":(reaction(mode)?time:pct)(ref.mean);
+  return '<div class="study"><div><strong>'+(ref.kind || "研究平均")+" "+value+
+    '</strong><a target="_blank" rel="noopener noreferrer" href="'+ref.url+'">'+ref.source+
+    " · "+ref.n.toLocaleString("ja-JP")+' 人 ↗</a></div><small>'+ref.note+"</small></div>";
 }
 function mapCell(key,mode,r,reference,human) {
   const badge='<span class="badge">'+key+'</span>';
@@ -631,40 +708,45 @@ function mapCell(key,mode,r,reference,human) {
   const d=advantage(mode,r.value,reference?.mean);
   const score=d===null?null:Number(d.toFixed(1));
   let cls="",change=r.partial?"条件不足":"基準なし";
-  let note=r.t.k+" / "+r.t.n+" 回";
+  let note=r.note || r.t.k+" / "+r.t.n+" 回";
   if(score!==null) {
     const strength=Math.abs(score)>25?3:Math.abs(score)>10?2:1;
     cls=" scored "+(score===0?"same":(score>0?"high":"low")+strength);
     change=score===0?"＝ 同等":(score>0?"▲ ":"▼ ")+fmt(Math.abs(score))+
       (reaction(mode)?(score>0?"% 短い":"% 長い"):" pt");
-    note+="　基準 "+render(reference.mean)+"（"+reference.n+(human?" 人":" 件")+"）"+(reference.mixed?" 試行数差":"");
+    if(!reference.source) note+="　基準 "+render(reference.mean)+"（"+reference.n+(human?" 人":" 件")+"）"+(reference.mixed?" 試行数差":"");
   } else if(r.partial) note+="　一部の出題条件が欠けています";
   return '<div class="cell'+cls+'">'+badge+"<b>"+render(r.value)+"</b><em>"+change+"</em><small>"+note+"</small></div>";
 }
 function drawMap(a,b,all,strict) {
   const base=$("baseline").value,targets=b?[a,b]:[a];
+  const published=base==="published";
   const cache=new Map();
   function score(s) {
-    if(!cache.has(s)) cache.set(s,mapScore(s,strict));
+    if(!cache.has(s)) cache.set(s,published?studyScore(s,strict):mapScore(s,strict));
     return cache.get(s);
   }
   let colored=0;
   $("map-subjects").textContent=targets.map((s,i)=>(i?"B　":"A　")+identity(s)).join("　 /　");
-  $("reference-rule").textContent=base==="human"
+  $("reference-rule").textContent=published
+    ?"研究参加者との参考比較です。一般人口の標準値ではありません。各科目の条件に絞って再集計しています。出典は人数のリンクから開けます。"
+    :base==="human"
     ?"この端末の人間の平均と比べます。本人を除き、1 人につき直近の 1 件を使います。"
     :"各科目の測定より前に記録した、選択中の AI の平均と比べます。";
   $("mesh").innerHTML=Object.keys(modes).map((mode,index)=>{
+    const ref=published?studies[mode]:null;
     const cells=targets.map((anchor,i)=>{
       const target=mapRecord(anchor,mode,all);
       const r=score(target);
-      const reference=r.reason || r.partial ? null : referenceFor(target,all,base,score);
+      const reference=r.reason || r.partial ? null : ref || referenceFor(target,all,base,score);
       if(reference?.n) colored++;
       return mapCell(i?"B":"A",mode,r,reference,base==="human");
     });
     return '<article class="tile"><h3><span>0'+(index+1)+"</span>"+modes[mode]+"<small>"+
-      (reaction(mode)?"反応中央値":metricName(mode))+"</small></h3>"+cells.join("")+"</article>";
+      (ref?ref.metric:reaction(mode)?"反応中央値":metricName(mode))+"</small></h3>"+cells.join("")+
+      (ref?studyMarkup(mode,ref):"")+"</article>";
   }).join("");
-  $("map-notes").textContent=(colored?"":"比較できる基準記録がありません。")+
+  $("map-notes").textContent=(colored?"":published?"研究条件に該当する測定がありません。":"比較できる基準記録がありません。")+
     "選択した記録と、同じ対象のほかの科目の最新成績を表示しています。色のない欄は比較対象外です。"+
     (strict?"":" 表示時刻の参考値を含みます。");
 }

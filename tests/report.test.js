@@ -145,6 +145,7 @@ test("B permits different presets, other tasks and unfinished runs, never A",()=
   assert.match(el.status.textContent,/参考比較/);
   assert.match(el.view.innerHTML,/試行数の異なる参考比較/);
   assert.equal(el.charts.innerHTML.match(/class="chart"/g).length,1);
+  el.baseline.value="human";el.baseline.onchange();
   assert.match(el.mesh.innerHTML,/▼ 56.8% 長い/);
   el.swap.onclick();
   assert.equal(el.a.value,"5");
@@ -173,12 +174,67 @@ test("empty, single, strict fallback and missing condition displays",()=>{
   assert.match(el.mesh.innerHTML,/表示時刻なし/);
   el.strict.checked=false;el.strict.onchange();
   assert.match(el.charts.innerHTML,/500.0 ms/);
+  assert.match(el.mesh.innerHTML,/▼ 40.1% 長い/);
+  el.baseline.value="human";el.baseline.onchange();
   assert.match(el.mesh.innerHTML,/基準なし/);
   assert.doesNotMatch(el.mesh.innerHTML,/ scored /);
   const multi={...solo,mode:"marked",trials:[{...solo.trials[0],hold:4,verified:1},{...solo.trials[0],hold:6}]};
   assert.ok(mapScore(multi,true).partial);
   assert.equal(mapScore(multi,false).partial,false);
   assert.equal(mapScore({...solo,mode:"fps"},false).reason,"相対入力なし");
+});
+
+test("published anchors work offline without a local cohort and only rescore the map",()=>{
+  const ai=scored("4",1,200),trial=ai.trials[0];
+  ai.trials.push({...trial,rt:200},{...trial,rt:800},{...trial,rt:100,ok:0},{...trial,rt:10,stop:1});
+  const el=render([ai]),markup=el.mesh.innerHTML;
+  assert.equal(el.baseline.value,"published");
+  assert.equal(markup.match(/rel="noopener noreferrer" href="https:\/\//g).length,9);
+  assert.equal(markup.match(/ scored /g).length,1);
+  for(const value of ["230.8 ms","357.0 ms","98.9%","96.1%","約 91%","88.8%","58.6%","51.0%","85.7%"])
+    assert.ok(markup.includes(value),value);
+  assert.match(markup,/400.0 ms.*▼ 12.0% 長い/);
+  const details=el.view.innerHTML;
+  el.baseline.value="human";el.baseline.onchange();
+  assert.match(el.mesh.innerHTML,/200.0 ms.*基準なし/);
+  assert.doesNotMatch(el.mesh.innerHTML,/研究平均/);
+  assert.equal(el.view.innerHTML,details);
+  assert.equal(context.studyScore({...ai,stopped:1},true).reason,"中断記録");
+  assert.equal(context.studyScore({...ai,profile:0},true).reason,"練習記録");
+});
+
+function published(mode,rows,strict=true) {
+  const s=scored("1",1,300,{mode,hz:60});
+  return context.studyScore({...s,trials:rows.map(t=>({...s.trials[0],...t}))},strict);
+}
+test("reaction anchors restrict correct observations to each published window",()=>{
+  const rows=[99,100,110,1000,1001].map(rt=>({rt}));
+  assert.equal(published("simple",rows).value,555);
+  assert.equal(published("choice",rows).value,552.75);
+  assert.ok(published("simple",[{rt:1001}]).reason);
+});
+test("digit references use measured exposures and consume each recalled digit once",()=>{
+  assert.equal(published("flash",[{hold:3},{hold:3,rate:30,ok:0},{hold:2,ok:0}]).value,1);
+  assert.equal(published("marked",[{hold:6,rate:10},{hold:6,ok:0,verified:0}]).value,1);
+  assert.equal(published("marked",[{hold:6,rate:10},{hold:6,ok:0,verified:0}],false).value,.5);
+  assert.ok(published("marked",[{hold:12}]).reason);
+  const row={hold:12,truth:"12123",response:"32121",ok:0};
+  assert.equal(published("recall",[row]).value,1);
+  assert.equal(published("recall",[{...row,response:"11111"}, {...row,result:"early"}]).value,.2);
+  assert.ok(published("recall",[{hold:12}]).reason);
+});
+test("shooting proxies limit levels and count timeouts only for deadline-based comparisons",()=>{
+  const shot={shots:1,rt:860,level:0},late={...shot,rt:861,ok:0};
+  assert.equal(published("static",[shot,late]).value,1);
+  assert.ok(published("static",[late]).reason);
+  const miss={ok:0,level:1,result:"timeout",rt:null};
+  for(const mode of ["wave","moving"]) {
+    assert.equal(published(mode,[shot,{...shot,level:1},miss,{...miss,stop:1}]).value,.5);
+    assert.ok(published(mode,[shot]).reason);
+  }
+  assert.ok(published("fps",[shot,{...shot,level:1,raw:4}]).reason);
+  assert.ok(published("fps",[{...miss,level:0,raw:5}]).reason);
+  assert.equal(published("fps",[{...shot,raw:4},{...miss,level:0},late]).value,.5);
 });
 
 test("reaction gaps, cumulative success and ordered conditions retain their semantics",()=>{

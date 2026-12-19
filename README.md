@@ -16,7 +16,8 @@ Read the [December 2026 Skydive benchmark results](RESULTS.md) for measured reac
 
 - Select any run in A. B lists every other run, with matching tasks first. Use the arrows to swap the pair or choose the first option in B to view A alone. Different trial counts are flagged. Incompatible tasks or setups get separate charts.
 - The line chart shows response times or success by condition. Move the pointer or use the arrow keys on the chart to inspect a value. Switch to cumulative success to see how accuracy changed during a run.
-- The nine-task heatmap shows the selected runs and each participant's latest results on other tasks. Choose the local human average or an agent's earlier runs as the reference. Blue indicates better performance and red indicates worse performance. Unscored cells show why a comparison is unavailable. No external scores are bundled.
+- The nine-task heatmap shows the selected runs and each participant's latest results on other tasks. It opens with [published human references](HUMAN_REFERENCES.md). Each tile gives the source, sample size and scoring conditions. These groups differ from the general population. All calculations work offline.
+- Use the selector above the heatmap to switch to the local human average or an agent's earlier runs. Blue indicates better performance and red indicates worse performance for that metric. Unscored cells show why a comparison is unavailable. Switching references leaves the charts, detailed results and saved trials unchanged.
 
 **Safety.** First-person mode confines the pointer to the application during testing. Esc or losing focus releases it. It needs relative mouse movement. A run with no detected movement cannot establish aiming ability.
 
