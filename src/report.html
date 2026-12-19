@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Pulse Lab | 測定レポート</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1118;--panel:#111b26;--edge:#2b3c4c;--ink:#f2f6fa;--dim:#b2bfd0;--mint:#57ebbe;--second:#97c1ff;--warn:#ffd18b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Yu Gothic UI","Meiryo",sans-serif;font-variant-numeric:tabular-nums}
+main,header{width:min(1230px,94%);margin:auto}header{display:flex;align-items:center;gap:18px;padding:25px 0;border-bottom:1px solid var(--edge);color:var(--dim)}
+strong{color:var(--mint)}header strong{font:bold 28px "Segoe UI",sans-serif;letter-spacing:-1px}header span{margin-left:auto;font:14px Consolas,monospace}
+main{padding:24px 0 72px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:30px}h2{font-size:21px}h3{font-size:17px}
+p,small,.note{color:var(--dim)}small,.note{font-size:14px}small{display:block}section,details,.controls{background:var(--panel);border:1px solid var(--edge);border-radius:15px;padding:23px;margin:18px 0}
+.controls,.metrics{display:grid;gap:16px}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:14px 0}
+.metrics div{padding:16px 20px;background:var(--bg);border-radius:11px}.metrics b{display:block;font-size:26px;color:var(--accent,var(--ink))}
+label{font-weight:bold;min-width:0}select{display:block;margin-top:6px;width:100%;background:#19283a;color:var(--ink);font:inherit;padding:10px;border-radius:8px;border:1px solid #415368}input{accent-color:var(--mint);width:18px;height:18px;vertical-align:middle}
+:focus-visible{outline:3px solid var(--mint);outline-offset:4px}summary{cursor:pointer;font-weight:bold}summary+p{margin-top:14px}.warn{color:var(--warn)}
+.scroll{overflow:auto;max-height:620px}table{width:100%;white-space:nowrap;text-align:right;border-collapse:collapse;font-size:15px}th,td{padding:10px 13px;border-bottom:1px solid var(--edge)}th:first-child,td:first-child{text-align:left}th{color:var(--dim);background:var(--panel);position:sticky;top:0;z-index:1}
+tr:hover td{background:#1a2838}.bar{display:inline-block;background:#324154;height:9px;width:110px;margin-right:12px;border-radius:3px}.bar i{display:block;height:100%;background:var(--accent,var(--mint));border-radius:3px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.row span{color:var(--accent);font:bold 19px Consolas;padding:3px 9px;border:1px solid currentColor;border-radius:6px}.row h2{margin:0}
+.kicker{font:15px Consolas,monospace;color:var(--mint);margin-bottom:8px}.empty{padding:60px 10px;text-align:center}
+@media(max-width:780px){.controls{grid-template-columns:1fr}section,details,.controls{padding:15px}header span{display:none}h1{font-size:24px}}
+@media print{body{background:white;color:black}*{color:black!important;background:white!important}.scroll{max-height:none;overflow:visible}table{white-space:normal;font-size:10px}td,th{padding:4px}}
+</style>
+</head>
+<body>
+<header><strong>Pulse Lab</strong> 測定レポート <span>WINDOWS &nbsp; / &nbsp; LOCAL</span></header>
+<main>
+<div id="intro"></div>
+<div class="controls" id="controls" hidden>
+<label>記録 A<select id="a"></select></label>
+<label>比較する記録 B<select id="b"></select></label>
+<label><input type="checkbox" id="strict" checked> 表示時刻が確認できた試行に絞る</label>
+<div class="note">変更すると再集計します。練習記録と中断記録は比較候補から除きます。</div>
+</div>
+<div id="view" aria-live="polite"></div>
+</main>
+<script id="analysis">
+
+"use strict";
+const modes = {simple:"単純反応",choice:"選択反応",flash:"瞬間認識",marked:"連続認識",recall:"5 桁再生",
+  static:"静止標的",moving:"移動標的",wave:"連続射撃",fps:"一人称射撃"};
+const isDigit = m => ["flash","marked","recall"].includes(m);
+const game = m => ["static","moving","wave","fps"].includes(m);
+const condition = t => t.hold || t.level;
+const avg = v => v.length ? v.reduce((s,x)=>s+x,0)/v.length : null;
+function quantile(v,p=.5) {
+  if(!v.length) return null;
+  const a = [...v].sort((x,y)=>x-y), t=(a.length-1)*p, i=Math.floor(t);
+  return a[i]+(a[Math.ceil(t)]-a[i])*(t-i);
+}
+function wilson(x,n) {
+  if(!n) return [null,null];
+  const z=1.95996398454, p=x/n, a=1+z*z/n;
+  const mid=(p+z*z/(2*n))/a, half=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/a;
+  return [Math.max(0,mid-half),Math.min(1,mid+half)];
+}
+// Distribution-free, central order-statistic interval for the population median.
+function medianCI(v) {
+  const a=[...v].sort((x,y)=>x-y), n=a.length;
+  let mass=Math.pow(.5,n),total=0,i=0;
+  while(i<n/2 && total+mass<=.025) {
+    total+=mass; mass*=(n-i)/(i+1); i++;
+  }
+  return i ? [a[i-1],a[n-i]] : [null,null];
+}
+function records(s,strict) {
+  return s.trials.filter(t=>!t.warm && !t.exclude && (!strict || t.verified || (t.result==="early" && t.rt===null)));
+}
+function stats(data) {
+  const go=data.filter(t=>!t.stop), stop=data.filter(t=>t.stop), hit=go.filter(t=>t.ok);
+  const times=hit.map(t=>t.rt).filter(Number.isFinite);
+  const n=go.length, k=hit.length;
+  const falseAlarms=stop.filter(t=>!t.ok).length;
+  return {n,k,acc:n?k/n:null,ci:wilson(k,n),times,median:quantile(times),mean:avg(times),
+    p10:quantile(times,.1),p90:quantile(times,.9),medianCI:medianCI(times),
+    falseAlarms,stop:stop.length,falseCI:wilson(falseAlarms,stop.length),
+    timeout:go.filter(t=>t.result==="timeout").length,early:go.filter(t=>t.result==="early").length,
+    friend:go.filter(t=>t.result==="friendly").length,extra:data.reduce((s,t)=>s+Math.max(0,t.shots-1),0),
+    rate:quantile(go.map(t=>t.rate).filter(Number.isFinite)),slots:avg(go.map(t=>t.slots)),
+    byPosition:Array.from({length:5},(_,i)=>avg(go.map(t=>+(t.truth?.[i]===t.response?.[i] && !!t.truth?.[i] && t.result!=="early")))),
+    distances:quantile(go.map(t=>t.error).filter(Number.isFinite)),
+    deadlines:[500,750,1000,1500,2000].map(ms=>n?times.filter(v=>v<=ms).length/n:null),
+    raw:data.reduce((s,t)=>s+t.raw,0),motion:quantile(go.map(t=>t.motion).filter(Number.isFinite))};
+}
+// Exact upper tail under uniform independent guessing, corrected across the tested rates.
+function chance(rows) {
+  const ordered=rows.map((r,i)=>{
+    let p=0,term=.9**r.n;
+    for(let k=0;k<=r.n;k++) {
+      if(k>=r.k) p+=term;
+      term*=(r.n-k)/(9*(k+1));
+    }
+    return {i,p};
+  }).sort((a,b)=>a.p-b.p);
+  let prior=0;
+  const result=[];
+  ordered.forEach(({i,p},j)=>{
+    prior=Math.max(prior,Math.min(1,p*(rows.length-j)));
+    result[i]=rows[i].n?prior:null;
+  });
+  return result;
+}
+function groups(s,strict) {
+  const levels=[...new Set(s.trials.filter(t=>!t.warm).map(condition))].sort((a,b)=>isDigit(s.mode)?b-a:a-b);
+  const data=records(s,strict);
+  return levels.map(key=>({key,...stats(data.filter(t=>condition(t)===key))}));
+}
+function threshold(s,strict) {
+  if(!isDigit(s.mode) || s.profile===0 || s.stopped) return null;
+  let last=null;
+  for(const group of groups(s,strict)) {
+    if(group.n<16 || group.ci[0]<.8 || !group.rate) break;
+    last=group.rate;
+  }
+  return last;
+}
+function comparable(a,b) {
+  if(!a || !b || a.id===b.id || a.mode!==b.mode || a.schema!==b.schema ||
+     a.width!==b.width || a.height!==b.height || a.gpu!==b.gpu || a.warp!==b.warp ||
+     a.profile!==b.profile || !a.profile || a.stopped || b.stopped || Math.abs(a.hz-b.hz)>.01*Math.min(a.hz,b.hz)) return false;
+  const keys=s=>groups(s,false).map(g=>g.key).join(",");
+  return keys(a)===keys(b);
+}
+</script>
+<script>
+const sessions=[/*RUNS*/];
+
+const $=id=>document.getElementById(id);
+const safe=x=>String(x).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const fmt=(x,k=1)=>Number.isFinite(x)?x.toFixed(k):"—";
+const pct=x=>Number.isFinite(x)?fmt(100*x)+"%":"—";
+const time=x=>Number.isFinite(x)?fmt(x)+" ms":"—";
+const band=(ci,render=pct)=>ci[0]===null?"—":ci.map(x=>render(x)).join(" 〜 ");
+const table=(headers,rows)=>'<div class="scroll" tabindex="0"><table><thead><tr>'+headers.map(e=>"<th>"+e+"</th>").join("")+"</tr></thead><tbody>"+
+  rows.map(r=>"<tr>"+r.map(e=>"<td>"+e+"</td>").join("")+"</tr>").join("")+"</tbody></table></div>";
+const card=(title,val,extra="")=>"<div><small>"+title+"</small><b>"+val+"</b><small>"+extra+"</small></div>";
+const bar=x=>Number.isFinite(x)?'<span class="bar"><i style="width:'+fmt(x*100)+'%"></i></span>'+pct(x):"—";
+function description(s) {
+  const d=s.id.slice(0,15).replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/,"$1/$2/$3 $4:$5:$6");
+  return d+"　"+modes[s.mode]+"　"+identity(s)+"　"+["練習","短縮","標準","精密"][s.profile]+(s.stopped?"（中断）":"");
+}
+function identity(s) {
+  return s.agent?"Skydive "+s.subject+" · "+(s.model?"最速":"デフォルト")+" / "+["ゆっくり","バランス","高速"][s.operation]:"人間 "+s.subject;
+}
+function level(s,row) {
+  if(isDigit(s.mode)) return safe(row.key)+" F（約 "+fmt(s.hz/row.key,2)+" 桁/秒）";
+  if(s.mode==="moving") return [100,250,500][row.key]+" 単位/秒";
+  if(s.mode==="wave") return [1500,1000,600][row.key]+" ms";
+  if(s.mode==="fps") return [0,12,25][row.key]+" °/秒";
+  return "全試行";
+}
+function breakdown(s,rows) {
+  const m=s.mode;
+  if(isDigit(m)) {
+    const p=chance(rows);
+    const metrics=m==="recall"?["平均正解桁数","1桁目","2桁目","3桁目","4桁目","5桁目"]:["偶然正答との比較"];
+    return table(["保持フレーム","提示実測値","成功 / 試行",m==="recall"?"完全一致率":"正答率","95% 信頼区間",...metrics],
+      rows.map((r,i)=>[level(s,r),fmt(r.rate,2)+" 桁/秒",r.k+" / "+r.n,bar(r.acc),band(r.ci),
+       ...(m==="recall"?[fmt(r.slots,2),...r.byPosition.map(pct)]:[p[i]===null?"—":p[i]<.001?"p &lt; 0.001":"p = "+fmt(p[i],3)])]));
+  }
+  if(game(m)) {
+    return table(["条件","命中 / 標的","初弾命中率","95% 信頼区間","命中中央値","中心誤差","味方誤射","見送り失敗"],
+       rows.map(r=>[level(s,r),r.k+" / "+r.n,bar(r.acc),band(r.ci),time(r.median),fmt(r.distances),r.friend,
+        r.stop?r.falseAlarms+" / "+r.stop:"—"]))+
+       "<h3 style='margin-top:20px'>制限時間内に命中した割合</h3>"+
+       table(["条件","500 ms 以内","750 ms 以内","1 秒以内","1.5 秒以内","2 秒以内"],
+        rows.map(r=>[level(s,r),...r.deadlines.map((v,i)=>m==="wave" && [500,750,1000,1500,2000][i]>[1500,1000,600][r.key]?"—":pct(v))]))+
+       "<small>標的が出た全有効試行を分母とし、外れや時間切れも含みます。中心誤差は初弾を撃った試行の中央値で、画面の論理単位です。</small>";
+  }
+  return table(["成功数","成功率の95%区間","平均","P10","中央値","中央値の95%区間","P90","誤反応率の95%区間"],
+    rows.map(r=>[r.k+" / "+r.n,band(r.ci),time(r.mean),time(r.p10),time(r.median),band(r.medianCI,time),time(r.p90),band(r.falseCI)]));
+}
+function session(s,key,strict) {
+  const data=records(s,strict), t=stats(data), rows=groups(s,strict), m=s.mode, digit=isDigit(m);
+  const valid=records(s,false).length, excluded=s.trials.filter(a=>!a.warm && a.exclude).length;
+  const estimate=threshold(s,strict);
+  let html='<section style="--accent:var('+(key==="A"?"--mint":"--second")+')"><div class="row"><span>'+key+'</span><h2>'+safe(identity(s))+"</h2></div>"+
+    "<p>"+safe(description(s))+"　/　"+fmt(s.hz,2)+" Hz　/　"+safe(s.width)+" × "+safe(s.height)+" px</p>";
+  if(!s.profile || s.stopped || !strict || data.length<s.planned*.9 || !t.n || s.warp) {
+    html+='<p class="warn">'+[!s.profile?"練習記録です。":"",s.stopped?"途中終了した記録です。":"",
+      !strict?"表示時刻が欠けた場合に描画要求時刻を使う参考集計です。":"",
+      data.length<s.planned*.9?"集計対象が予定試行の90%未満です。":"",!t.n?"有効な反応対象がありません。":"",
+      s.warp?"ソフトウェア描画が使われました。":""].join(" ")+"</p>";
+  }
+  if(m==="fps" && !t.raw) html+='<p class="warn">相対マウス移動を検出できませんでした。入力経路を確認するまで、射撃能力の判定は保留してください。</p>';
+  html+='<div class="metrics">'+card(m==="recall"?"5 桁完全一致率":game(m)?"初弾命中率":"正答率",pct(t.acc),t.k+" / "+t.n+" 回")+
+    (digit?card(m==="recall"?"平均正解桁数":"基準を満たした提示速度",m==="recall"?fmt(t.slots,2)+" / 5":estimate?fmt(estimate,2)+" 桁/秒":"判定保留","条件別の内訳は下表"):
+      card("成功時の中央値",time(t.median),"P90　"+time(t.p90)))+
+    (t.stop?card("押してはいけない回の誤反応",pct(t.falseAlarms/t.stop),t.falseAlarms+" / "+t.stop+" 回"):
+     card("集計した試行",data.length+" 回","予定 "+s.planned+" 回"))+
+    card("先押し / 時間切れ",t.early+" / "+t.timeout+" 回",digit?"入力前の見切り回答を含む":"余分なクリック "+t.extra+" 回")+"</div>";
+  html+=breakdown(s,rows);
+  if(digit) {
+    html+="<p>数字は同じ位置で切り替わります。"+
+      (m==="flash"?"瞬間認識の桁/秒は、1 桁を表示した秒数の逆数です。":m==="marked"?"連続認識は、流れる 5 桁のうち緑枠の 1 桁だけを答える課題です。":"平均正解桁数は位置が一致した数で、不明・時間切れも分母に含めます。")+
+      " 内部映像の fps は求められません。</p>";
+    if(m!=="recall") html+="<small>一様に推測したときの正答は 10%。片側二項検定の p 値を、同一記録の提示速度間で Holm 補正しています。安定して読める目安には、各条件16試行以上で正答率の95%区間の下限が80%以上となる範囲を、測った低速側から連続で採用します。未測定の速度に外挿しません。</small>";
+  } else if(m==="fps") html+="<p>相対入力 "+safe(t.raw)+" 件　/　最初の相対移動までの中央値 "+time(t.motion)+"</p>";
+  else if(m==="static" || m==="moving") html+="<p>合図後にカーソルが 5 単位以上動くまでの中央値 "+time(t.motion)+"（移動を観測できた試行）</p>";
+  else if(m==="choice") {
+    html+=table(["合図","正答 / 試行","正答率","正答時の中央値"],["left","right"].map((v,i)=>{
+      const u=stats(data.filter(t=>t.truth===v));return [i?"右":"左",u.k+" / "+u.n,pct(u.acc),time(u.median)];
+    }));
+  }
+  html+='<p class="note">表示調整　中央値 '+time(s.period)+"　P95 "+time(s.p95)+"　DXGI 更新間隔 "+time(s.displayPeriod||null)+"　不規則 "+pct(s.irregular)+
+   "　/　除外 "+excluded+" 回　/　表示時刻フィルターで除外 "+(valid-data.length)+" 回</p>";
+  html+='<details><summary>試行の明細と除外理由</summary><p>'+safe(s.id)+"　/　"+safe(s.gpu)+"</p>"+
+    table(["試行","回","条件","正解","入力","判定","時間 ms","表示時刻","除外理由"],
+      s.trials.map(t=>[safe(t.i)+(t.warm?" 練習":""),safe(t.attempt),level(s,{key:condition(t)}),
+        safe(t.truth),safe(t.response||"—"),safe(t.result),fmt(t.rt),t.verified?"DXGI":t.result==="early" && t.rt===null?"合図前":"参考",safe(t.exclude||"—")]))+
+    "<small>数字の時間は回答画面から最初の入力までです。表示される行には集計対象外の記録も含まれます。</small></details></section>";
+  return html;
+}
+
+function compare(a,b,strict) {
+  if(!comparable(a,b)) return "";
+  const A=groups(a,strict),B=groups(b,strict);
+  const rate=(g,h)=>g.acc===null || h.acc===null?"—":fmt(100*(g.acc-h.acc))+" pt";
+  const diff=(g,h)=>g.median===null || h.median===null?"—":time(g.median-h.median);
+  let rows=A.map((g,i)=>{
+    const h=B[i];
+    return [level(a,g),pct(g.acc),pct(h.acc),rate(g,h),...(isDigit(a.mode)?[]:[time(g.median),time(h.median),diff(g,h)])];
+  });
+  let msg="";
+  if(a.agent!==b.agent && !isDigit(a.mode)) {
+    const ai=stats(records(a.agent?a:b,strict)), human=stats(records(a.agent?b:a,strict));
+    if(ai.median && human.median && A.length===1 && ai.k>=5 && human.k>=5) {
+      msg="<p>成功時の中央値は Skydive が人間の <strong>"+fmt(ai.median/human.median,2)+" 倍の時間</strong>でした。試行ごとの成功率も併せて確認してください。</p>";
+    }
+  }
+  return "<section><h2>同条件での比較</h2>"+msg+table(["条件","A 成功率","B 成功率","差 A − B",...(isDigit(a.mode)?[]:["A 中央値","B 中央値","時間差 A − B"])],rows)+
+   "<small>画面寸法・GPU・課題・試行設定・条件の組合せが同じで、調整時の更新頻度差が 1% 以内の記録です。機器、入力設定、疲労や通信状況の一致は手動で確認してください。</small></section>";
+}
+function cohort(a,all,strict) {
+  if(!a.agent || a.mode!=="simple" || !a.profile || a.stopped) return "";
+  const group=new Map();
+  const eligible=t=>t.n>=20 && t.acc>=.9 && t.stop>=5 && t.falseAlarms/t.stop<=.1 && t.median!==null;
+  const ai=stats(records(a,strict));
+  for(const s of all) {
+    if(s.agent || group.has(s.subject) || !comparable(a,s)) continue;
+    const v=stats(records(s,strict));
+    if(eligible(v)) group.set(s.subject,v.median);
+  }
+  const sample=[...group.values()];
+  if(!eligible(ai) || !sample.length) return "";
+  return "<section><h2>この端末の人間との比較</h2><p>対象者ごとの直近の適格記録 "+sample.length+" 人分のうち、Skydive の中央値がより短かったのは "+sample.filter(v=>v>ai.median).length+
+      " 人、同値は "+sample.filter(v=>v===ai.median).length+" 人です。人間の各中央値の中央値は "+time(quantile(sample))+" です。</p><small>反応対象 20 回以上・正答 90% 以上・見送り 5 回以上・誤反応 10% 以下で抽出。1 ID を 1 人として扱います。一般人口での順位には換算できません。</small></section>";
+}
+function show() {
+  const all=[];
+  for(const raw of sessions) {
+    try {
+      const s=JSON.parse(raw);
+      if(s.schema===1 && Object.hasOwn(modes,s.mode) && typeof s.id==="string" && Array.isArray(s.trials) && s.trials.every(t=>t && typeof t==="object") && typeof s.subject==="number" && Number.isFinite(s.planned) && Number.isFinite(s.hz)) all.push(s);
+    } catch {}
+  }
+  all.sort((a,b)=>b.id.localeCompare(a.id));
+  const warnings=all.length===sessions.length?"":'<p class="warn">一部の記録を読み込めませんでした。</p>';
+  if(!all.length) {
+    $("controls").style.display="none";
+    $("intro").innerHTML=warnings+'<section class="empty"><h1>まだ記録がありません</h1><p>Pulse Lab で課題を選び、測定を終えてから「結果を比較」を開いてください。</p></section>';
+    return;
+  }
+  $("controls").hidden=false;
+  const A=$("a"),B=$("b");
+  all.forEach((s,i)=>A.add(new Option(description(s),i)));
+  function loadB() {
+    const a=all[A.selectedIndex];
+    B.replaceChildren(new Option("比較なし",""));
+    const options=all.map((s,i)=>({s,i})).filter(x=>comparable(a,x.s))
+      .sort((x,y)=>+(x.s.agent===a.agent)- +(y.s.agent===a.agent));
+    for(const o of options) B.add(new Option(description(o.s),o.i));
+    if(options.length) B.selectedIndex=1;
+    else B.options[0].text="同じ条件の完了記録がありません";
+    redraw();
+  }
+  function redraw() {
+    const a=all[A.selectedIndex], b=all[B.value], strict=$("strict").checked;
+    $("intro").innerHTML=warnings+'<div class="kicker">SESSION REPORT &nbsp; / &nbsp; '+all.length+' RUNS</div><h1>'+modes[a.mode]+"</h1>";
+    $("view").innerHTML=compare(a,b,strict)+cohort(a,all,strict)+session(a,"A",strict)+(b?session(b,"B",strict):"")+
+      '<details><summary>判定と測定の限界</summary><p>成功率は見送り試行を除く全有効試行に対する割合です。速さには通信・認識・操作・Windows の入力処理が含まれます。表示時刻は DXGI の推定で、画面の発光時刻とはずれることがあります。合図前に終了した先押しは失敗として残します。</p><p>比率には Wilson の 95% 信頼区間、中央値には順位に基づく 95% 以上の区間を使用します。少数標本では区間を空欄にします。信頼区間は条件別の値で、学習や相関、多重比較による影響は含みません。</p><p>射撃はこの課題の初弾命中率です。実戦の移動、同時キー操作、戦術や対戦相手の強さは測れません。個別の試行の計算は記録フォルダ内の CSV と JSON で再確認できます。</p></details>';
+  }
+  A.onchange=loadB;B.onchange=redraw;$("strict").onchange=redraw;
+  loadB();
+}
+show();
+</script>
+</body>
+</html>
